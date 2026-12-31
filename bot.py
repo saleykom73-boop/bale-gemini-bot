@@ -39,7 +39,7 @@ def ask_gemini(chat_id, text):
         h.pop()
         print("gemini error", repr(e), flush=True)
         return "الان نتونستم جواب بگیرم، دوباره بفرست."
-    h.append({"role": "model", "parts": [{"text": out}]})
+    h.append({"role": "model", "parts": [p for p in parts if "text" in p] or [{"text": out}]})
     return out
 
 def main():
