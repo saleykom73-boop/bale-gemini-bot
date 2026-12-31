@@ -32,14 +32,19 @@ def ask_gemini(chat_id, text):
         out = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip() or "…"
     except urllib.error.HTTPError as e:
         h.pop()
+        body = e.read().decode(errors="ignore")[:500]
+        print("gemini http error", e.code, body, flush=True)
         return f"خطا از جمینای ({e.code}). یه کم بعد دوباره امتحان کن."
-    except Exception:
+    except Exception as e:
         h.pop()
+        print("gemini error", repr(e), flush=True)
         return "الان نتونستم جواب بگیرم، دوباره بفرست."
     h.append({"role": "model", "parts": [{"text": out}]})
     return out
 
 def main():
+    print("self-test:", ask_gemini("selftest", "سلام")[:200], flush=True)
+    history.pop("selftest", None)
     start, offset = time.time(), None
     while time.time() - start < RUN_SECONDS:
         try:
@@ -48,7 +53,7 @@ def main():
                 params["offset"] = offset
             res = bale("getUpdates", **params)
         except Exception as e:
-            print("poll error", e); time.sleep(5); continue
+            print("poll error", e, flush=True); time.sleep(5); continue
         for u in res.get("result", []):
             offset = u["update_id"] + 1
             m = u.get("message") or {}
@@ -65,7 +70,7 @@ def main():
                     bale("sendMessage", chat_id=chat, text=reply[i:i+3900],
                          reply_to_message_id=m.get("message_id"))
                 except Exception as e:
-                    print("send error", e)
+                    print("send error", e, flush=True)
 
 if __name__ == "__main__":
     main()
