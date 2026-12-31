@@ -20,24 +20,38 @@ def http(url, data=None, headers=None, timeout=70):
 def bale(method, **params):
     return http(f"{BALE}/{method}", params)
 
+def _gemini(contents):
+    payload = {"system_instruction": {"parts": [{"text": SYSTEM}]}, "contents": contents}
+    r = http(f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent",
+             payload, {"x-goog-api-key": GKEY}, timeout=120)
+    parts = r["candidates"][0]["content"]["parts"]
+    out = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip() or "…"
+    return out, parts
+
 def ask_gemini(chat_id, text):
     h = history.setdefault(chat_id, [])
-    h.append({"role": "user", "parts": [{"text": text}]})
+    user_turn = {"role": "user", "parts": [{"text": text}]}
+    h.append(user_turn)
     del h[:-20]
-    payload = {"system_instruction": {"parts": [{"text": SYSTEM}]}, "contents": h}
     try:
-        r = http(f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent",
-                 payload, {"x-goog-api-key": GKEY}, timeout=120)
-        parts = r["candidates"][0]["content"]["parts"]
-        out = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip() or "…"
+        out, parts = _gemini(h)
     except urllib.error.HTTPError as e:
-        h.pop()
         body = e.read().decode(errors="ignore")[:500]
         print("gemini http error", e.code, body, flush=True)
-        return f"خطا از جمینای ({e.code}). یه کم بعد دوباره امتحان کن."
+        # retry once without history (a bad earlier turn cannot break the chat)
+        try:
+            out, parts = _gemini([user_turn])
+            history[chat_id] = [user_turn, {"role": "model", "parts": [{"text": out}]}]
+            return out
+        except Exception as e2:
+            print("gemini retry failed", repr(e2), flush=True)
+            if h and h[-1] is user_turn:
+                h.pop()
+            return f"خطا از جمینای ({e.code}). یه کم بعد دوباره امتحان کن."
     except Exception as e:
-        h.pop()
         print("gemini error", repr(e), flush=True)
+        if h and h[-1] is user_turn:
+            h.pop()
         return "الان نتونستم جواب بگیرم، دوباره بفرست."
     h.append({"role": "model", "parts": [p for p in parts if "text" in p] or [{"text": out}]})
     return out
