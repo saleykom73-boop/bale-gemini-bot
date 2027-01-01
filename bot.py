@@ -2,7 +2,11 @@ import os, time, json, urllib.request, urllib.error
 
 BALE = f"https://tapi.bale.ai/bot{os.environ['BALE_TOKEN']}"
 GKEY = os.environ["GEMINI_KEY"]
-MODELS = [os.environ.get("GEMINI_MODEL", "gemini-flash-latest"), "gemini-flash-lite-latest"]
+CHOICES = {"helium": "gemini-4-helium", "hydrogen": "gemini-4-hydrogen", "flash": "gemini-3.5-flash",
+           "gemma": "gemma-4-31b-it", "lite": "gemini-flash-lite-latest"}
+DEFAULT = "helium"
+FALLBACK = ["gemini-3.5-flash", "gemini-flash-latest", "gemini-flash-lite-latest"]
+chat_model = {}
 RUN_SECONDS = int(os.environ.get("RUN_SECONDS", str(5 * 3600 + 45 * 60)))
 SYSTEM = ("تو مدل جمینای (Gemini) گوگل هستی که با کلید API شخصی حسین به یک ربات شخصی در پیام‌رسان بله وصل شده. "
           "این ربات مال خود حسینه و روی سرور خودش (GitHub Actions) اجرا می‌شه؛ تو دستیار رسمی یا عمومی بله نیستی و نگو که هستی. "
@@ -25,11 +29,11 @@ def _call(model, payload):
     return http(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                 payload, {"x-goog-api-key": GKEY}, timeout=120)
 
-def _gemini(contents):
+def _gemini(contents, first="gemini-4-helium"):
     payload = {"system_instruction": {"parts": [{"text": SYSTEM}]}, "contents": contents}
     last = None
-    for model in MODELS:
-        for attempt in range(2):
+    for model in [first] + [m for m in FALLBACK if m != first]:
+        for attempt in range(1):
             try:
                 r = _call(model, payload)
                 break
@@ -38,7 +42,7 @@ def _gemini(contents):
                 if e.code not in (429, 500, 502, 503, 504):
                     raise
                 print("gemini busy", model, e.code, flush=True)
-                time.sleep(2 + attempt * 3)
+                time.sleep(1)
             except (urllib.error.URLError, TimeoutError) as e:
                 last = e
                 time.sleep(2)
@@ -57,13 +61,13 @@ def ask_gemini(chat_id, text):
     h.append(user_turn)
     del h[:-20]
     try:
-        out, parts = _gemini(h)
+        out, parts = _gemini(h, CHOICES[chat_model.get(chat_id, DEFAULT)])
     except urllib.error.HTTPError as e:
         body = e.read().decode(errors="ignore")[:500]
         print("gemini http error", e.code, body, flush=True)
         # retry once without history (a bad earlier turn cannot break the chat)
         try:
-            out, parts = _gemini([user_turn])
+            out, parts = _gemini([user_turn], CHOICES[chat_model.get(chat_id, DEFAULT)])
             history[chat_id] = [user_turn, {"role": "model", "parts": [{"text": out}]}]
             return out
         except Exception as e2:
@@ -99,7 +103,18 @@ def main():
                 continue
             if text.strip() in ("/start", "/reset"):
                 history.pop(chat, None)
-                reply = "سلام! هر سؤالی داری بپرس. /reset گفتگو رو از نو شروع می‌کنه."
+                reply = ("سلام! هر سؤالی داری بپرس. /reset گفتگو رو از نو شروع می‌کنه.\n"
+                         "/model مدل رو عوض می‌کنه.")
+            elif text.strip().startswith("/model"):
+                arg = text.strip()[6:].strip().lower()
+                if arg in CHOICES:
+                    chat_model[chat] = arg
+                    reply = f"مدل شد {CHOICES[arg]}"
+                else:
+                    cur = chat_model.get(chat, DEFAULT)
+                    reply = ("مدل فعلی: " + CHOICES[cur] + "\nبرای عوض کردن یکی رو بفرست:\n"
+                             "/model helium (قوی‌ترین، پیش‌فرض)\n/model hydrogen\n/model flash (سریع)\n"
+                             "/model gemma\n/model lite (سبک)\nاگه مدلی شلوغ یا تموم‌سهمیه بود، خودش می‌ره سراغ بعدی.")
             else:
                 reply = ask_gemini(chat, text)
             for i in range(0, len(reply), 3900):
