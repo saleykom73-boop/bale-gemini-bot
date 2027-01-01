@@ -14,6 +14,7 @@ SYSTEM = ("تو مدل جمینای (Gemini) گوگل هستی که با کلی�
           "این ربات مال خود حسینه و روی سرور خودش (GitHub Actions) اجرا می‌شه؛ تو دستیار رسمی یا عمومی بله یا تلگرام نیستی و نگو که هستی. "
           "اگه پرسیدن چه مدلی هستی، بگو جمینای گوگل هستی که با API خود کاربر وصل شده. "
           "به زبان کاربر (معمولاً فارسی محاوره‌ای) کوتاه و دقیق جواب بده. از قالب‌بندی مارک‌داون سنگین استفاده نکن.")
+ALLOWED = {x.strip() for x in os.environ.get("ALLOWED_IDS", "").split(",") if x.strip()}
 history = {}
 
 def http(url, data=None, headers=None, timeout=70):
@@ -112,6 +113,11 @@ def serve(name, base):
             if not text or cid is None:
                 continue
             chat = f"{name}:{cid}"
+            uid = (m.get("from") or {}).get("id")
+            ctype = (m.get("chat") or {}).get("type")
+            if f"{name}:{uid}" not in ALLOWED or ctype not in (None, "private"):
+                print(name, "blocked", uid, flush=True)
+                continue
             if text.strip() in ("/start", "/reset"):
                 history.pop(chat, None)
                 reply = ("سلام! هر سؤالی داری بپرس. /reset گفتگو رو از نو شروع می‌کنه.\n"
