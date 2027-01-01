@@ -1,6 +1,8 @@
-import os, time, json, urllib.request, urllib.error
+import os, time, json, threading, urllib.request, urllib.error
 
-BALE = f"https://tapi.bale.ai/bot{os.environ['BALE_TOKEN']}"
+PLATFORMS = {"bale": f"https://tapi.bale.ai/bot{os.environ['BALE_TOKEN']}"}
+if os.environ.get("TG_TOKEN"):
+    PLATFORMS["telegram"] = f"https://api.telegram.org/bot{os.environ['TG_TOKEN']}"
 GKEY = os.environ["GEMINI_KEY"]
 CHOICES = {"helium": "gemini-4-helium", "hydrogen": "gemini-4-hydrogen", "flash": "gemini-3.5-flash",
            "gemma": "gemma-4-31b-it", "lite": "gemini-flash-lite-latest"}
@@ -8,8 +10,8 @@ DEFAULT = "helium"
 FALLBACK = ["gemini-3.5-flash", "gemini-flash-latest", "gemini-flash-lite-latest"]
 chat_model = {}
 RUN_SECONDS = int(os.environ.get("RUN_SECONDS", str(5 * 3600 + 45 * 60)))
-SYSTEM = ("تو مدل جمینای (Gemini) گوگل هستی که با کلید API شخصی حسین به یک ربات شخصی در پیام‌رسان بله وصل شده. "
-          "این ربات مال خود حسینه و روی سرور خودش (GitHub Actions) اجرا می‌شه؛ تو دستیار رسمی یا عمومی بله نیستی و نگو که هستی. "
+SYSTEM = ("تو مدل جمینای (Gemini) گوگل هستی که با کلید API شخصی حسین به یک ربات شخصی در پیام‌رسان‌های بله و تلگرام وصل شده. "
+          "این ربات مال خود حسینه و روی سرور خودش (GitHub Actions) اجرا می‌شه؛ تو دستیار رسمی یا عمومی بله یا تلگرام نیستی و نگو که هستی. "
           "اگه پرسیدن چه مدلی هستی، بگو جمینای گوگل هستی که با API خود کاربر وصل شده. "
           "به زبان کاربر (معمولاً فارسی محاوره‌ای) کوتاه و دقیق جواب بده. از قالب‌بندی مارک‌داون سنگین استفاده نکن.")
 history = {}
@@ -22,8 +24,8 @@ def http(url, data=None, headers=None, timeout=70):
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode())
 
-def bale(method, **params):
-    return http(f"{BALE}/{method}", params)
+def api(base, method, **params):
+    return http(f"{base}/{method}", params)
 
 def _call(model, payload):
     return http(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
@@ -86,21 +88,30 @@ def ask_gemini(chat_id, text):
 def main():
     print("self-test:", ask_gemini("selftest", "سلام")[:200], flush=True)
     history.pop("selftest", None)
+    threads = [threading.Thread(target=serve, args=(n, b), daemon=True) for n, b in PLATFORMS.items()]
+    for t in threads:
+        t.start()
+    print("serving", list(PLATFORMS), flush=True)
+    for t in threads:
+        t.join()
+
+def serve(name, base):
     start, offset = time.time(), None
     while time.time() - start < RUN_SECONDS:
         try:
             params = {"timeout": 30}
             if offset is not None:
                 params["offset"] = offset
-            res = bale("getUpdates", **params)
+            res = api(base, "getUpdates", **params)
         except Exception as e:
-            print("poll error", e, flush=True); time.sleep(5); continue
+            print(name, "poll error", e, flush=True); time.sleep(5); continue
         for u in res.get("result", []):
             offset = u["update_id"] + 1
             m = u.get("message") or {}
-            text, chat = m.get("text"), (m.get("chat") or {}).get("id")
-            if not text or chat is None:
+            text, cid = m.get("text"), (m.get("chat") or {}).get("id")
+            if not text or cid is None:
                 continue
+            chat = f"{name}:{cid}"
             if text.strip() in ("/start", "/reset"):
                 history.pop(chat, None)
                 reply = ("سلام! هر سؤالی داری بپرس. /reset گفتگو رو از نو شروع می‌کنه.\n"
@@ -119,10 +130,11 @@ def main():
                 reply = ask_gemini(chat, text)
             for i in range(0, len(reply), 3900):
                 try:
-                    bale("sendMessage", chat_id=chat, text=reply[i:i+3900],
+                    api(base, "sendMessage", chat_id=cid, text=reply[i:i+3900],
                          reply_to_message_id=m.get("message_id"))
                 except Exception as e:
-                    print("send error", e, flush=True)
+                    print(name, "send error", e, flush=True)
+
 
 if __name__ == "__main__":
     main()
