@@ -4,9 +4,10 @@ BALE = f"https://tapi.bale.ai/bot{os.environ['BALE_TOKEN']}"
 GKEY = os.environ["GEMINI_KEY"]
 MODELS = [os.environ.get("GEMINI_MODEL", "gemini-flash-latest"), "gemini-flash-lite-latest"]
 RUN_SECONDS = int(os.environ.get("RUN_SECONDS", str(5 * 3600 + 45 * 60)))
-SYSTEM = ("تو یک دستیار هوش مصنوعی مفید و صمیمی در پیام‌رسان بله هستی. "
-          "به زبان کاربر (معمولاً فارسی محاوره‌ای) کوتاه و دقیق جواب بده. "
-          "از قالب‌بندی مارک‌داون سنگین استفاده نکن.")
+SYSTEM = ("تو مدل جمینای (Gemini) گوگل هستی که با کلید API شخصی حسین به یک ربات شخصی در پیام‌رسان بله وصل شده. "
+          "این ربات مال خود حسینه و روی سرور خودش (GitHub Actions) اجرا می‌شه؛ تو دستیار رسمی یا عمومی بله نیستی و نگو که هستی. "
+          "اگه پرسیدن چه مدلی هستی، بگو جمینای گوگل هستی که با API خود کاربر وصل شده. "
+          "به زبان کاربر (معمولاً فارسی محاوره‌ای) کوتاه و دقیق جواب بده. از قالب‌بندی مارک‌داون سنگین استفاده نکن.")
 history = {}
 
 def http(url, data=None, headers=None, timeout=70):
