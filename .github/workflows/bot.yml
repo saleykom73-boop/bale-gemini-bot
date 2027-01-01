@@ -19,3 +19,4 @@ jobs:
         env:
           BALE_TOKEN: ${{ secrets.BALE_TOKEN }}
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
