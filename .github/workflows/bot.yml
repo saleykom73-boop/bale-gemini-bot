@@ -20,3 +20,4 @@ jobs:
           BALE_TOKEN: ${{ secrets.BALE_TOKEN }}
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          ALLOWED_IDS: ${{ secrets.ALLOWED_IDS }}
