@@ -2,7 +2,7 @@ import os, time, json, urllib.request, urllib.error
 
 BALE = f"https://tapi.bale.ai/bot{os.environ['BALE_TOKEN']}"
 GKEY = os.environ["GEMINI_KEY"]
-MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
+MODELS = [os.environ.get("GEMINI_MODEL", "gemini-flash-latest"), "gemini-flash-lite-latest"]
 RUN_SECONDS = int(os.environ.get("RUN_SECONDS", str(5 * 3600 + 45 * 60)))
 SYSTEM = ("تو یک دستیار هوش مصنوعی مفید و صمیمی در پیام‌رسان بله هستی. "
           "به زبان کاربر (معمولاً فارسی محاوره‌ای) کوتاه و دقیق جواب بده. "
@@ -20,10 +20,32 @@ def http(url, data=None, headers=None, timeout=70):
 def bale(method, **params):
     return http(f"{BALE}/{method}", params)
 
+def _call(model, payload):
+    return http(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                payload, {"x-goog-api-key": GKEY}, timeout=120)
+
 def _gemini(contents):
     payload = {"system_instruction": {"parts": [{"text": SYSTEM}]}, "contents": contents}
-    r = http(f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent",
-             payload, {"x-goog-api-key": GKEY}, timeout=120)
+    last = None
+    for model in MODELS:
+        for attempt in range(2):
+            try:
+                r = _call(model, payload)
+                break
+            except urllib.error.HTTPError as e:
+                last = e
+                if e.code not in (429, 500, 502, 503, 504):
+                    raise
+                print("gemini busy", model, e.code, flush=True)
+                time.sleep(2 + attempt * 3)
+            except (urllib.error.URLError, TimeoutError) as e:
+                last = e
+                time.sleep(2)
+        else:
+            continue
+        break
+    else:
+        raise last
     parts = r["candidates"][0]["content"]["parts"]
     out = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip() or "…"
     return out, parts
